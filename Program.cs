@@ -1,4 +1,6 @@
-﻿namespace QuadraticCurves;
+﻿using System.Globalization;
+
+namespace QuadraticCurves;
 
 internal class Block
 {
@@ -15,10 +17,12 @@ internal class Program
 {
     static void Main()
     {
+        CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
         while (true)
         {
+            Console.ReadKey();
+            Console.Clear();
             Process();
-            Console.WriteLine();
         }
     }
 
@@ -218,10 +222,19 @@ internal class Program
         });
         Console.WriteLine();
 
+        // 1.5. Нахождение координат оригинального центра
+        //
+        double X = (2 * C * D - B * E) / delta;
+        double Y = (2 * A * E - B * D) / delta;
+
+        Console.WriteLine($"1.1. Координаты центра: ({X}, {Y})");
+        Console.WriteLine();
+
         // 2. Чтобы убрать Bxy, поворачиваем систему координат на угол theta,
         // где cos 2theta = (A - C) / B
         // иначе, theta = 1/2 arccos (A - C) / B
-        // 
+        // либо, theta = 1/2 atan2 (B, A - C) 
+        //
         // Новые коэффициенты после поворота:
         // A' = Acos^2 theta + Bsin theta cos theta + C sin^2 theta
         // C' = Asin^2 theta - Bsin theta cos theta + C cos^2 theta
@@ -238,11 +251,15 @@ internal class Program
         double D1 = D;
         double E1 = E;
 
+        double thetaDeg = 0;
+        double costheta = 1;
+        double sintheta = 0;
+
         if (B1 != 0)
         {
-            double theta = 0.5 * Math.Acos((A - C) / B);
-            double costheta = Math.Cos(theta);
-            double sintheta = Math.Sin(theta);
+            double theta = 0.5 * Math.Atan2(B, A - C);
+            costheta = Math.Cos(theta);
+            sintheta = Math.Sin(theta);
             double costheta2 = Math.Pow(costheta, 2);
             double sintheta2 = Math.Pow(sintheta, 2);
 
@@ -251,8 +268,10 @@ internal class Program
             C1 = A * sintheta2 - B * sintheta * costheta + C * costheta2;
             D1 = D * costheta + E * sintheta;
             E1 = -D * sintheta + E * costheta;
+            thetaDeg = theta * 180 / Math.PI;
 
             Console.WriteLine("2. Чтобы избавиться от Bxy, поворачиваем систему координат.");
+            Console.WriteLine($"theta = {theta}");
         }
         else
         {
@@ -272,7 +291,7 @@ internal class Program
 
             { Delta: not 0, delta: < 0, aq: > 0, bq: > 0 } => "Delta != 0, delta < 0: Эллипс",
             { Delta: not 0, delta: < 0, aq: < 0, bq: < 0 } => "Delta != 0, delta < 0: Мнимый эллипс",
-            { Delta: not 0, delta: < 0 } => "Delta != 0, delta < 0: Гипербола, либо мнимый эллипс",
+            { Delta: not 0, delta: < 0 } => "Delta != 0, delta < 0: Эллипс (возможно, мнимый), либо гипербола",
             { Delta: not 0, delta: > 0 } => "Delta != 0, delta > 0: Гипербола",
             { Delta: not 0, delta: 0 } => $"Delta != 0: delta = 0: Парабола",
 
@@ -323,15 +342,26 @@ internal class Program
         // (-A'/F'')x'''^2 - (C' / F'')y''^2 = 1
         // x'''^2/(-F''/A) - y''^2/(F''/C') = 1
         //
-        string description;
+        string description = thetaDeg == 0 ?
+                "Полученной уравнение в новой системе координат (поворот отсутствует)\n" :
+                $"Полученное уравнение в повёрнутой системе координат (theta = {thetaDeg} deg):\n";
+
         if (A1 != 0 && C1 != 0)
         {
-            var (x2, y2) = SetParams(D1 / 2 / A1, E1 / 2 / C1);
             char sign = Math.Sign(-F2 / C1) > 0 ? '+' : '-';
+            double xc = D1 / 2 / A1, yc = E1 / 2 / C1;
+            var (x2, y2) = SetParams(xc, yc);
 
-            description = F2 == 0 ?
+            string x3 = $"(x * {costheta} + y * {sintheta} + {-X * costheta - Y * sintheta})";
+            string y3 = $"(x * {-sintheta} + y * {costheta} + {X * sintheta - Y * costheta})";
+
+            description += F2 == 0 ?
                 $"{-A1}*{x2}^2 - {C1}*{y2}^2 = {F2}" :
                 $"{x2}^2 / {-F2 / A1} {sign} {y2}^2 / {Math.Abs(F2 / C1)} = {F2 / F2}";
+
+            description += $"\n\n3.1. Новый центр: ({-xc}, {-yc})";
+            description += $"\n\n3.2. Уравнение в обратной системе координат:\n";
+            description += $"{x3}^2 / {-F2 / A1} - {y3}^2 / {F2 / C1} = 1";
         }
         else
         {
@@ -363,11 +393,15 @@ internal class Program
             //
             // x''^2 = 2p(y' + n)
             //
+            double p, xc, yc;
             if (A1 != 0 && C1 == 0)
             {
-                double p = -E1 / (2 * A1);
-                var (x2, y2) = SetParams(D1 / 2 / A1, F / E1 - D1 * D1 / 4 / A1 / E1);
-                description = $"{x2}^2 = 2*({p})*{y2}";
+                p = -E1 / (2 * A1);
+                xc = D1 / 2 / A1;
+                yc = F / E1 - D1 * D1 / 4 / A1 / E1;
+
+                var (x2, y2) = SetParams(xc, yc);
+                description += $"{x2}^2 = 2*({p})*{y2}";
             }
 
             // 3.3 A' = 0 и C' != 0 (парабола с осью, параллельной OX):
@@ -400,9 +434,24 @@ internal class Program
             //
             else
             {
-                double p = -D1 / (2 * C1);
-                var (x2, y2) = SetParams(F / D1 - E1 * E1 / 4 / C1 / D1, E1 / 2 / C1);
-                description = $"{y2}^2 = 2*({p})*{x2}";
+                p = -D1 / (2 * C1);
+                xc = F / D1 - E1 * E1 / 4 / C1 / D1;
+                yc = E1 / 2 / C1;
+
+                var (x2, y2) = SetParams(xc, yc);
+                description += $"{y2}^2 = 2*({p})*{x2}";
+            }
+
+            if (thetaDeg != 0)
+            {
+                double x0 = xc * costheta - yc * sintheta;
+                double y0 = xc * sintheta + yc * costheta;
+
+                string x3 = $"(x' * {costheta} + y' * {sintheta} + {x0 * costheta + y0 * sintheta})";
+                string y3 = $"(x' * {-sintheta} + y' * {costheta} + {-x0 * sintheta + y0 * costheta})";
+
+                description += $"\n\n3.2. Уравнение в обратной системе координат:\n";
+                description += $"{x3}^2 = 2*({p})*{y3}";
             }
         }
         
